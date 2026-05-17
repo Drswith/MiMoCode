@@ -3,7 +3,6 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Bar,
   BarChart,
-  Tooltip as RechartsTooltip,
   XAxis,
   YAxis,
   type TooltipContentProps
@@ -39,7 +38,7 @@ import {
 
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { ChartContainer, type ChartConfig } from '@/components/ui/chart'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import {
   Collapsible,
   CollapsibleContent,
@@ -248,12 +247,52 @@ const modelChartConfig = {
   }
 } satisfies ChartConfig
 
+const mockModelTooltipMixes = [
+  [0.76, 0.21, 0.03],
+  [0.68, 0.25, 0.07],
+  [0.82, 0.14, 0.04],
+  [0.59, 0.34, 0.07]
+]
+
+function formatMockTooltipValue(value: number): string {
+  if (value >= 1) {
+    return `${value.toFixed(1)}M`
+  }
+
+  return `${(value * 1000).toFixed(1)}k`
+}
+
+function createMockModelTooltip(total: number, index: number): ModelTooltipRow[] {
+  const mix = mockModelTooltipMixes[index % mockModelTooltipMixes.length]
+
+  return [
+    { model: 'glm-5.1', color: '#5d8fde', value: formatMockTooltipValue(total * mix[0]) },
+    { model: 'glm-4.7', color: '#77a9ef', value: formatMockTooltipValue(total * mix[1]) },
+    {
+      model: 'glm-4.7-flash',
+      color: '#a7c9fa',
+      value: formatMockTooltipValue(total * mix[2])
+    }
+  ]
+}
+
+function withMockModelTooltips(
+  chart: ModelChartPoint[],
+  tooltipLabels: string[]
+): ModelChartPoint[] {
+  return chart.map((point, index) => ({
+    ...point,
+    tooltipLabel: point.tooltipLabel ?? (point.label || tooltipLabels[index]),
+    tooltip: point.tooltip ?? createMockModelTooltip(point.value, index)
+  }))
+}
+
 const modelRanges: Record<StatsRange, ModelRangeData> = {
   all: {
     axisMax: 160,
     axisTicks: [0, 40, 80, 120, 160],
     barSize: 8,
-    chart: [
+    chart: withMockModelTooltips([
       { label: 'Jan 7', value: 1.4 },
       { label: '', value: 0.2 },
       { label: 'Jan 20', value: 3.1 },
@@ -286,7 +325,31 @@ const modelRanges: Record<StatsRange, ModelRangeData> = {
       },
       { label: '', value: 140 },
       { label: 'May 15', value: 17 }
-    ],
+    ], [
+      'Jan 7',
+      'Jan 13',
+      'Jan 20',
+      'Jan 22',
+      'Jan 26',
+      'Jan 28',
+      'Jan 30',
+      'Feb 2',
+      'Feb 5',
+      'Feb 10',
+      'Feb 25',
+      'Mar 24',
+      'Apr 8',
+      'Apr 14',
+      'Apr 21',
+      'Apr 24',
+      'Apr 27',
+      'Apr 30',
+      'May 1',
+      'May 2',
+      'May 7',
+      'May 10',
+      'May 15'
+    ]),
     models: [
       { model: 'glm-5.1', color: '#6f9fe9', volume: '337.9M in · 1.9M out', share: '77.1%' },
       { model: 'glm-4.7', color: '#7fadef', volume: '93.2M in · 2.2M out', share: '21.6%' },
@@ -298,7 +361,7 @@ const modelRanges: Record<StatsRange, ModelRangeData> = {
     axisMax: 160,
     axisTicks: [0, 40, 80, 120, 160],
     barSize: 24,
-    chart: [
+    chart: withMockModelTooltips([
       { label: 'Apr 20', value: 1.3 },
       { label: '', value: 1.8 },
       { label: 'Apr 22', value: 2.7 },
@@ -320,7 +383,21 @@ const modelRanges: Record<StatsRange, ModelRangeData> = {
       { label: '', value: 140 },
       { label: '', value: 16 },
       { label: 'May 15', value: 0.3 }
-    ],
+    ], [
+      'Apr 20',
+      'Apr 21',
+      'Apr 22',
+      'Apr 23',
+      'Apr 24',
+      'Apr 26',
+      'Apr 28',
+      'Apr 30',
+      'May 3',
+      'May 7',
+      'May 10',
+      'May 12',
+      'May 15'
+    ]),
     models: [
       { model: 'glm-5.1', color: '#6f9fe9', volume: '337.9M in · 1.9M out', share: '99.0%' },
       { model: 'glm-4.7', color: '#7fadef', volume: '93.2M in · 2.2M out', share: '0.5%' },
@@ -331,14 +408,14 @@ const modelRanges: Record<StatsRange, ModelRangeData> = {
     axisMax: 18,
     axisTicks: [0, 4.5, 9, 13.5, 18],
     barSize: 174,
-    chart: [
+    chart: withMockModelTooltips([
       {
         label: 'May 13',
         value: 17,
         tooltip: [{ model: 'glm-5.1', color: '#5d8fde', value: '17.0M' }]
       },
       { label: 'May 15', value: 0.1 }
-    ],
+    ], ['May 13', 'May 15']),
     models: [
       { model: 'glm-5.1', color: '#6f9fe9', volume: '337.9M in · 1.9M out', share: '100.0%' }
     ]
@@ -1163,7 +1240,7 @@ function ModelChartTooltip({
   active,
   payload,
   label
-}: TooltipContentProps): JSX.Element | null {
+}: Partial<TooltipContentProps>): JSX.Element | null {
   const point = payload?.[0]?.payload
 
   if (!active || !isModelChartPoint(point) || !point.tooltip?.length) {
@@ -1227,9 +1304,9 @@ function ModelsChart({ range }: { range: StatsRange }): JSX.Element {
             tickLine={false}
             tickMargin={7}
           />
-          <RechartsTooltip
+          <ChartTooltip
             allowEscapeViewBox={{ x: true, y: true }}
-            content={ModelChartTooltip}
+            content={<ModelChartTooltip />}
             cursor={{ fill: 'rgb(62 63 61 / 72%)' }}
             isAnimationActive={false}
             offset={8}
