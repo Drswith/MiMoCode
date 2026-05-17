@@ -1,4 +1,13 @@
-import { useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react'
+import {
+  forwardRef,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type CSSProperties,
+  type JSX,
+  type ReactNode
+} from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   Bar,
@@ -17,7 +26,9 @@ import {
   Copy,
   CornerDownLeft,
   EllipsisVertical,
+  FilePlus2,
   Folder,
+  FolderOpen,
   FolderPlus,
   GitBranch,
   Info,
@@ -26,9 +37,11 @@ import {
   ListChecks,
   LogOut,
   MessageSquareText,
+  Paperclip,
   PanelLeft,
   PanelRight,
   Pin,
+  Plug,
   Plus,
   Search,
   Settings,
@@ -422,14 +435,6 @@ const modelRanges: Record<StatsRange, ModelRangeData> = {
   }
 }
 
-const contextPills: Array<{ label: string; icon: LucideIcon; muted?: boolean }> = [
-  { label: 'Local', icon: Laptop },
-  { label: 'playground', icon: Folder },
-  { label: 'main', icon: GitBranch },
-  { label: 'worktree', icon: Square, muted: true },
-  { label: '', icon: FolderPlus }
-]
-
 const sidebarLayoutStyle = {
   '--sidebar-width': '288px',
   '--sidebar-width-icon': '0px'
@@ -470,6 +475,27 @@ function PixelHelper(): JSX.Element {
         ))
       )}
     </span>
+  )
+}
+
+function PlainTooltip({
+  children,
+  label,
+  side = 'top',
+  className
+}: {
+  children: ReactNode
+  label: string
+  side?: 'top' | 'right' | 'bottom' | 'left'
+  className?: string
+}): JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent className={cn('plain-tooltip', className)} side={side} sideOffset={8}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -1472,44 +1498,375 @@ function SessionDetail(): JSX.Element {
   )
 }
 
-function PromptPill({
-  label,
-  icon: Icon,
-  muted
-}: {
+type PromptPillProps = ComponentPropsWithoutRef<'button'> & {
   label: string
   icon: LucideIcon
   muted?: boolean
-}): JSX.Element {
+  active?: boolean
+  checked?: boolean
+  tip?: string
+}
+
+const PromptPill = forwardRef<HTMLButtonElement, PromptPillProps>(function PromptPill(
+  {
+    label,
+    icon: Icon,
+    muted,
+    active,
+    checked,
+    tip,
+    className,
+    ...props
+  },
+  ref
+): JSX.Element {
   return (
-    <button className={`context-pill ${label === '' ? 'icon-only' : ''}`} type="button">
+    <button
+      className={cn(
+        'context-pill',
+        label === '' && 'icon-only',
+        active && 'is-active',
+        checked && 'is-checked',
+        className
+      )}
+      ref={ref}
+      type="button"
+      data-tip={tip}
+      {...props}
+    >
       <Icon className={muted ? 'muted-icon' : undefined} />
       {label ? <span>{label}</span> : null}
     </button>
   )
+})
+
+const recentFolders = [
+  { name: 'playground' },
+  { name: 'electron-app' },
+  { name: 'codexpanel', path: '/Users/drs/.codex/worktrees...' },
+  { name: 'codexpanel', path: '/Users/drs/.codex/worktrees...' },
+  { name: 'usb.ids' },
+  { name: 'codexpanel', path: '/Users/drs/.codex/worktrees...' },
+  { name: 'quantex-cli', selected: true },
+  { name: 'comate' },
+  { name: 'hermes-tui' },
+  { name: 'tplat-sso-front-refactor' }
+]
+
+const slashCommands = [
+  { command: 'btw', hint: 'Ask a quick side question without adding to the conversation' },
+  { command: 'ultrareview' },
+  { command: 'rewind' },
+  { command: 'fork' },
+  { command: 'mcp' },
+  { command: 'feedback' },
+  { command: 'model' },
+  { command: 'clear' },
+  { command: 'export' }
+]
+
+const branchOptions = ['feat/typescript-vite8', 'feature/admin', 'master']
+
+function PromptMenuItem({
+  children,
+  className,
+  muted,
+  disabled
+}: {
+  children: ReactNode
+  className?: string
+  muted?: boolean
+  disabled?: boolean
+}): JSX.Element {
+  return (
+    <DropdownMenuItem
+      className={cn('prompt-menu-item', muted && 'is-muted', className)}
+      disabled={disabled}
+    >
+      {children}
+    </DropdownMenuItem>
+  )
+}
+
+function EnvironmentPill(): JSX.Element {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <PromptPill label="Local" icon={Laptop} tip="Where Claude runs" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="prompt-menu run-menu" side="top" align="start" sideOffset={10}>
+        <PromptMenuItem>
+          <Laptop />
+          <span>Local</span>
+          <Check className="menu-check" />
+          <Settings className="subtle-action" />
+        </PromptMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function FolderPill(): JSX.Element {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <PromptPill label="playground" icon={Folder} tip="Working directory /Users/drs/playground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        className="prompt-menu folder-menu"
+        side="top"
+        align="start"
+        sideOffset={10}
+      >
+        <DropdownMenuLabel className="prompt-menu-label">Recent</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          {recentFolders.map((folder, index) => (
+            <PromptMenuItem
+              key={`${folder.name}-${index}`}
+              className={folder.selected ? 'is-highlighted' : undefined}
+            >
+              <span>{folder.name}</span>
+              {folder.path ? <span className="folder-path">{folder.path}</span> : null}
+            </PromptMenuItem>
+          ))}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator className="prompt-menu-separator" />
+        <DropdownMenuGroup>
+          <PromptMenuItem>Open folder...</PromptMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function BranchPill(): JSX.Element {
+  const [branchQuery, setBranchQuery] = useState('')
+  const filteredBranches = useMemo(() => {
+    const query = branchQuery.trim().toLowerCase()
+    if (!query) {
+      return branchOptions
+    }
+    return branchOptions.filter((branch) => branch.toLowerCase().includes(query))
+  }, [branchQuery])
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <PromptPill label="main" icon={GitBranch} tip="Branch to start from" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        className="prompt-menu branch-menu"
+        side="top"
+        align="start"
+        sideOffset={10}
+      >
+        <DropdownMenuGroup>
+          {filteredBranches.map((branch) => (
+            <PromptMenuItem
+              key={branch}
+              className={branch === 'feature/admin' ? 'is-highlighted' : undefined}
+            >
+              <span>{branch}</span>
+              {branch === 'feature/admin' ? <Check className="menu-check" /> : null}
+            </PromptMenuItem>
+          ))}
+          {filteredBranches.length === 0 ? (
+            <PromptMenuItem muted disabled>
+              No branches found
+            </PromptMenuItem>
+          ) : null}
+        </DropdownMenuGroup>
+        <div className="branch-search">
+          <Search />
+          <input
+            value={branchQuery}
+            onChange={(event) => setBranchQuery(event.target.value)}
+            onKeyDown={(event) => event.stopPropagation()}
+            placeholder="Search branches..."
+            aria-label="Search branches"
+          />
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function WorktreePill(): JSX.Element {
+  const [checked, setChecked] = useState(false)
+
+  return (
+    <PromptPill
+      label="worktree"
+      icon={checked ? Check : Square}
+      muted={!checked}
+      checked={checked}
+      tip="Work in an isolated copy of the repo"
+      onClick={() => setChecked((value) => !value)}
+    />
+  )
+}
+
+function AddFolderPill(): JSX.Element {
+  return <PromptPill label="" icon={FolderPlus} tip="Add another folder" />
+}
+
+function AddContextMenu(): JSX.Element {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="small-plus" type="button" aria-label="Add" data-tip="Add">
+          <Plus />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="prompt-menu add-menu" side="top" align="start" sideOffset={12}>
+        <DropdownMenuGroup>
+          <PromptMenuItem>
+            <Paperclip />
+            <span>Add files or photos</span>
+          </PromptMenuItem>
+          <PromptMenuItem>
+            <FolderOpen />
+            <span>Add folder</span>
+          </PromptMenuItem>
+          <PromptMenuItem muted disabled>
+            <MessageSquareText />
+            <span>Import GitHub issue</span>
+          </PromptMenuItem>
+          <PromptMenuItem>
+            <Square />
+            <span>Slash commands</span>
+          </PromptMenuItem>
+          <PromptMenuItem>
+            <Plug />
+            <span>Add connectors</span>
+          </PromptMenuItem>
+          <PromptMenuItem>
+            <FilePlus2 />
+            <span>Add plugins...</span>
+          </PromptMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function ModeMenu(): JSX.Element {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="mode-footer-button" type="button">
+          Accept edits
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="prompt-menu mode-menu" side="top" align="start" sideOffset={5}>
+        <DropdownMenuLabel className="prompt-menu-label mode-label">
+          <span>Mode</span>
+          <span className="keycaps">
+            <kbd>⇧</kbd>
+            <kbd>⌘</kbd>
+            <kbd>M</kbd>
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuGroup>
+          <PromptMenuItem>
+            <span>Ask permissions</span>
+            <DropdownMenuShortcut>1</DropdownMenuShortcut>
+          </PromptMenuItem>
+          <PromptMenuItem className="is-highlighted">
+            <span>Accept edits</span>
+            <Check className="menu-check" />
+            <DropdownMenuShortcut>2</DropdownMenuShortcut>
+          </PromptMenuItem>
+          <PromptMenuItem>
+            <span>Plan mode</span>
+            <DropdownMenuShortcut>3</DropdownMenuShortcut>
+          </PromptMenuItem>
+          <PromptMenuItem muted disabled>
+            <span>Bypass permissions</span>
+          </PromptMenuItem>
+          <PromptMenuItem muted disabled>
+            <span>Enable in Claude Code settings</span>
+          </PromptMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function SlashCommandMenu({
+  value
+}: {
+  value: string
+}): JSX.Element | null {
+  const match = /(?:^|\s)\/([^\s]*)$/.exec(value)
+
+  if (!match) {
+    return null
+  }
+
+  const query = match[1].toLowerCase()
+  const commands = slashCommands.filter(({ command }) => command.includes(query))
+  const visibleCommands = commands.length > 0 ? commands : slashCommands
+
+  return (
+    <div className="slash-command-menu" role="listbox">
+      {visibleCommands.map(({ command, hint }, index) => (
+        <div
+          className={cn('slash-command-item', index === 0 && 'is-active')}
+          key={command}
+          role="option"
+          aria-selected={index === 0}
+        >
+          <span>{command}</span>
+          {hint ? <span className="slash-command-hint">{hint}</span> : null}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function PromptDock(): JSX.Element {
+  const [promptValue, setPromptValue] = useState('')
+  const [isPromptFocused, setIsPromptFocused] = useState(false)
+  const hasPromptContent = promptValue.trim().length > 0
+
   return (
     <div className="prompt-dock">
       <div className="context-strip">
-        {contextPills.map((pill) => (
-          <PromptPill key={pill.label || 'new-folder'} {...pill} />
-        ))}
+        <EnvironmentPill />
+        <FolderPill />
+        <BranchPill />
+        <WorktreePill />
+        <AddFolderPill />
       </div>
       <PixelHelper />
-      <div className="prompt-box">
-        <span className="placeholder">Describe a task or ask a question</span>
-        <CornerDownLeft className="return-icon" aria-hidden="true" />
+      <div className={cn('prompt-box', isPromptFocused && 'is-focused')}>
+        <SlashCommandMenu value={promptValue} />
+        <input
+          value={promptValue}
+          onChange={(event) => setPromptValue(event.target.value)}
+          onFocus={() => setIsPromptFocused(true)}
+          onBlur={() => setIsPromptFocused(false)}
+          placeholder="Describe a task or ask a question"
+          aria-label="Describe a task or ask a question"
+        />
+        <button
+          className="send-prompt-button"
+          type="button"
+          aria-label="Submit prompt"
+          disabled={!hasPromptContent}
+        >
+          <CornerDownLeft aria-hidden="true" />
+        </button>
       </div>
       <div className="prompt-footer">
-        <button type="button">Accept edits</button>
-        <button className="small-plus" type="button" aria-label="Add">
-          +
-        </button>
+        <ModeMenu />
+        <AddContextMenu />
         <div className="effort">
-          <span>·High</span>
-          <span className="status-ring" />
+          <span>· High</span>
+          <PlainTooltip label="Usage limits" side="top">
+            <span className="status-ring" />
+          </PlainTooltip>
         </div>
       </div>
     </div>
